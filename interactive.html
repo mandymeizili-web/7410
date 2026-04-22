@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find Your Local Sanctuary - LCSD Art Venues</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { --accent: #FF3300; --bg-glass: rgba(255, 255, 255, 0.9); }
+        body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 100vh; width: 100vw; background: #e5e3df; }
+
+        /* UI Panel */
+        .ui-panel {
+            position: absolute; top: 20px; left: 20px; z-index: 1000;
+            background: var(--bg-glass); padding: 20px; border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15); width: 260px;
+            backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.3);
+        }
+        .ui-panel h2 { margin: 0 0 8px; font-size: 1.2rem; color: #222; }
+        .ui-panel p { margin: 0 0 15px; font-size: 0.85rem; color: #666; font-style: italic; }
+        select {
+            width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc;
+            font-size: 0.9rem; cursor: pointer; outline: none;
+        }
+
+        /* Pulsing "Glow" Animation */
+        @keyframes pulse {
+            0% { r: 7; opacity: 1; stroke-width: 2; }
+            50% { r: 11; opacity: 0.4; stroke-width: 5; }
+            100% { r: 7; opacity: 1; stroke-width: 2; }
+        }
+        .pulsing-dot { animation: pulse 2s infinite ease-in-out; }
+
+        /* Popup Card Styling */
+        .leaflet-popup-content-wrapper { border-radius: 10px; padding: 5px; }
+        .card-title { font-weight: bold; color: var(--accent); font-size: 1.1rem; border-bottom: 2px solid #eee; margin-bottom: 8px; padding-bottom: 4px; }
+        .card-item { font-size: 0.85rem; margin-bottom: 4px; line-height: 1.4; color: #444; }
+        .card-label { font-weight: bold; color: #888; display: inline-block; width: 60px; }
+    </style>
+</head>
+<body>
+
+<div class="ui-panel">
+    <h2>Find Your Local Sanctuary</h2>
+    <p>"In fast-paced Hong Kong, where is your nearest local sanctuary?"</p>
+    <select id="district-select">
+        <option value="all">-- Show All Districts --</option>
+    </select>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const map = L.map('map', { zoomControl: false }).setView([22.34, 114.15], 11);
+
+    // High-saturation Colorful Basemap
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    // Data from PV_20251129.gdb_converted.csv
+    const venueData = [
+        {"n":"東九文化中心","a":"牛頭角道 60號","t":"3166 2800","e":"ekcc@lcsd.gov.hk","lat":22.32426954,"lng":114.2148506,"d":"觀塘區"},
+        {"n":"大埔文娛中心","a":"大埔安邦路12號","t":"3165 8360","e":"tpcc@lcsd.gov.hk","lat":22.45194006,"lng":114.16780825,"d":"大埔區"},
+        {"n":"西灣河文娛中心","a":"香港筲箕灣道111號地下","t":"2550 7309","e":"swhcc@lcsd.gov.hk","lat":22.2819257,"lng":114.22232498,"d":"東區"},
+        {"n":"元朗劇院","a":"元朗體育路9號","t":"2476 1029","e":"ylt@lcsd.gov.hk","lat":22.44146451,"lng":114.02282296,"d":"元朗區"},
+        {"n":"油麻地戲院","a":"九龍窩打老道6號","t":"2264 8108","e":"ymtt@lcsd.gov.hk","lat":22.31255172,"lng":114.16916528,"d":"油尖旺區"},
+        {"n":"香港體育館","a":"紅磡暢運道9號","t":"2355 7234","e":"stadiaoffice@lcsd.gov.hk","lat":22.3014562,"lng":114.18205668,"d":"油尖旺區"},
+        {"n":"紅磚屋","a":"九龍窩打老道8號","t":"2264 8108","e":"ymtt@lcsd.gov.hk","lat":22.31234675,"lng":114.16964959,"d":"油尖旺區"},
+        {"n":"沙田大會堂","a":"沙田源禾路1號","t":"2694 2509","e":"stth@lcsd.gov.hk","lat":22.3813853,"lng":114.19031338,"d":"沙田區"},
+        {"n":"北區大會堂","a":"上水龍運街2號","t":"2671 4400","e":"ndth@lcsd.gov.hk","lat":22.50163733,"lng":114.1288352,"d":"北區"},
+        {"n":"上環文娛中心","a":"香港皇后大道中345號上環市政大廈5樓","t":"2853 2689","e":"swcc@lcsd.gov.hk","lat":22.28600261,"lng":114.14962647,"d":"中西區"},
+        {"n":"高山劇場","a":"紅磡高山道77號","t":"2740 9222","e":"kst@lcsd.gov.hk","lat":22.31366543,"lng":114.1856482,"d":"九龍城區"},
+        {"n":"伊利沙伯體育館","a":"灣仔愛群道18號","t":"2591 1346","e":"stadiaoffice@lcsd.gov.hk","lat":22.27533066,"lng":114.17889255,"d":"灣仔區"},
+        {"n":"牛池灣文娛中心","a":"九龍清水灣道11號牛池灣市政大廈2樓及3樓","t":"2325 1970","e":"ncwcc@lcsd.gov.hk","lat":22.33441837,"lng":114.20881429,"d":"黃大仙區"},
+        {"n":"荃灣大會堂","a":"荃灣大河道72號","t":"2414 0144","e":"twth@lcsd.gov.hk","lat":22.37067211,"lng":114.1130343,"d":"荃灣區"},
+        {"n":"屯門大會堂","a":"屯門屯喜路3號","t":"2450 4202","e":"tmth@lcsd.gov.hk","lat":22.39181022,"lng":113.97713911,"d":"屯門區"},
+        {"n":"葵青劇院","a":"葵涌興寧路12號","t":"2408 0128","e":"kwtt@lcsd.gov.hk","lat":22.35679681,"lng":114.12616658,"d":"葵青區"},
+        {"n":"香港文化中心","a":"尖沙咀梳士巴利道10號","t":"2734 2009","e":"hkcc@lcsd.gov.hk","lat":22.29391559,"lng":114.17045017,"d":"油尖旺區"},
+        {"n":"香港大會堂","a":"中環愛丁堡廣場5號","t":"2921 2840","e":"hkch@lcsd.gov.hk","lat":22.28231336,"lng":114.16160313,"d":"中西區"}
+    ];
+
+    const markers = [];
+    const districts = [...new Set(venueData.map(v => v.d))].sort();
+    const selector = document.getElementById('district-select');
+
+    // Populate Selector
+    districts.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d; opt.innerText = d;
+        selector.appendChild(opt);
+    });
+
+    // Create Markers
+    venueData.forEach(v => {
+        const m = L.circleMarker([v.lat, v.lng], {
+            radius: 8, fillColor: "#FF3300", color: "#fff", weight: 2,
+            opacity: 1, fillOpacity: 0.9, className: 'pulsing-dot'
+        }).addTo(map);
+
+        m.bindPopup(`
+            <div class="card-title">${v.n}</div>
+            <div class="card-item"><span class="card-label">Address:</span>${v.a}</div>
+            <div class="card-item"><span class="card-label">Tel:</span>${v.t}</div>
+            <div class="card-item"><span class="card-label">Email:</span>${v.e}</div>
+        `);
+        
+        m.district = v.d;
+        markers.push(m);
+    });
+
+    // Interactive Logic
+    selector.addEventListener('change', function(e) {
+        const val = e.target.value;
+        const pts = [];
+        markers.forEach(m => {
+            if (val === 'all' || m.district === val) {
+                m.setStyle({opacity: 1, fillOpacity: 0.9});
+                pts.push(m.getLatLng());
+            } else {
+                m.setStyle({opacity: 0.1, fillOpacity: 0.1});
+            }
+        });
+        if (pts.length > 0) {
+            const bounds = L.latLngBounds(pts);
+            map.flyToBounds(bounds, { padding: [100, 100], duration: 1.2 });
+        } else {
+            map.flyTo([22.34, 114.15], 11);
+        }
+    });
+</script>
+</body>
+</html>
